@@ -36,11 +36,12 @@ data class HourlyWeatherDto(
     @Json(name = "temperature_2m") val temperature2m: List<Double> = emptyList(),
     @Json(name = "relative_humidity_2m") val relativeHumidity2m: List<Int> = emptyList(),
     @Json(name = "apparent_temperature") val apparentTemperature: List<Double> = emptyList(),
-    @Json(name = "precipitation_probability") val precipitationProbability: List<Int> = emptyList(),
+    @Json(name = "precipitation_probability") val precipitationProbability: List<Int?> = emptyList(),
     @Json(name = "precipitation") val precipitation: List<Double> = emptyList(),
     @Json(name = "weather_code") val weatherCode: List<Int> = emptyList(),
     @Json(name = "wind_speed_10m") val windSpeed10m: List<Double> = emptyList(),
-    @Json(name = "uv_index") val uvIndex: List<Double> = emptyList(),
+    @Json(name = "uv_index") val uvIndex: List<Double?> = emptyList(),
+    @Json(name = "visibility") val visibility: List<Double?> = emptyList(),
     @Json(name = "is_day") val isDay: List<Int> = emptyList(),
 )
 
@@ -52,9 +53,9 @@ data class DailyWeatherDto(
     @Json(name = "temperature_2m_min") val temperature2mMin: List<Double> = emptyList(),
     @Json(name = "sunrise") val sunrise: List<String> = emptyList(),
     @Json(name = "sunset") val sunset: List<String> = emptyList(),
-    @Json(name = "uv_index_max") val uvIndexMax: List<Double> = emptyList(),
-    @Json(name = "precipitation_sum") val precipitationSum: List<Double> = emptyList(),
-    @Json(name = "precipitation_probability_max") val precipitationProbabilityMax: List<Int> = emptyList(),
+    @Json(name = "uv_index_max") val uvIndexMax: List<Double?> = emptyList(),
+    @Json(name = "precipitation_sum") val precipitationSum: List<Double?> = emptyList(),
+    @Json(name = "precipitation_probability_max") val precipitationProbabilityMax: List<Int?> = emptyList(),
     @Json(name = "wind_speed_10m_max") val windSpeed10mMax: List<Double> = emptyList(),
 )
 

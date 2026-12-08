@@ -201,7 +201,7 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Live hyperlocal weather, hourly curves, 7-day outlooks, solar daylight arcs, and air quality metrics powered by Open-Meteo with offline Room caching.",
+                            text = "Live hyperlocal weather, hourly curves, rain outlook, 14-day forecasts, solar daylight arcs, and air quality metrics powered by Open-Meteo with offline Room caching. Version 1.1.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.onSkySecondary,
                         )

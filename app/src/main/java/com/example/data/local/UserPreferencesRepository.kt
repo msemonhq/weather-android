@@ -52,4 +52,8 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setSelectedLocationId(id: String) {
         context.dataStore.edit { it[Keys.SELECTED_LOCATION_ID] = id }
     }
+
+    suspend fun clearSelectedLocationId() {
+        context.dataStore.edit { it.remove(Keys.SELECTED_LOCATION_ID) }
+    }
 }

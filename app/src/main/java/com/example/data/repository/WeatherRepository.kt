@@ -17,6 +17,7 @@ import com.example.domain.model.HourlyForecast
 import com.example.domain.model.SavedLocation
 import com.example.domain.model.WeatherFormatters
 import com.example.domain.model.WeatherSnapshot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -191,6 +192,8 @@ class WeatherRepository(
             val snapshot = mapToSnapshot(updatedEntity, forecastDto, aqiDto, isCached = false)
                 ?: return@withContext Result.failure(IllegalStateException("Incomplete weather response"))
             Result.success(snapshot)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             val cached = getCachedSnapshot(locationId)
             if (cached != null) {
@@ -227,13 +230,14 @@ class WeatherRepository(
                         hourLabel = if (isNow) "Now" else formatHourLabel(iso),
                         tempC = hourlyDto.temperature2m.getOrElse(i) { current.temperature2m },
                         apparentTempC = hourlyDto.apparentTemperature.getOrElse(i) { current.apparentTemperature },
-                        precipitationProbability = hourlyDto.precipitationProbability.getOrElse(i) { 0 },
+                        precipitationProbability = hourlyDto.precipitationProbability.getOrNull(i) ?: 0,
                         precipitationMm = hourlyDto.precipitation.getOrElse(i) { 0.0 },
                         weatherCode = hourlyDto.weatherCode.getOrElse(i) { current.weatherCode },
                         windSpeedKmh = hourlyDto.windSpeed10m.getOrElse(i) { current.windSpeed10m },
-                        uvIndex = hourlyDto.uvIndex.getOrElse(i) { 0.0 },
+                        uvIndex = hourlyDto.uvIndex.getOrNull(i) ?: 0.0,
                         isDay = hourlyDto.isDay.getOrElse(i) { current.isDay } == 1,
                         isNow = isNow,
+                        visibilityMeters = hourlyDto.visibility.getOrNull(i),
                     )
                 )
             }
@@ -258,9 +262,9 @@ class WeatherRepository(
                         sunsetIso = sunsetIso,
                         sunriseLabel = formatTimeOnly(sunriseIso),
                         sunsetLabel = formatTimeOnly(sunsetIso),
-                        uvIndexMax = dailyDto.uvIndexMax.getOrElse(i) { 0.0 },
-                        precipitationSumMm = dailyDto.precipitationSum.getOrElse(i) { 0.0 },
-                        precipitationProbabilityMax = dailyDto.precipitationProbabilityMax.getOrElse(i) { 0 },
+                        uvIndexMax = dailyDto.uvIndexMax.getOrNull(i) ?: 0.0,
+                        precipitationSumMm = dailyDto.precipitationSum.getOrNull(i) ?: 0.0,
+                        precipitationProbabilityMax = dailyDto.precipitationProbabilityMax.getOrNull(i) ?: 0,
                         windSpeedMaxKmh = dailyDto.windSpeed10mMax.getOrElse(i) { current.windSpeed10m },
                     )
                 )
@@ -326,6 +330,7 @@ class WeatherRepository(
             windDirectionDeg = current.windDirection10m,
             windGustsKmh = current.windGusts10m,
             currentUvIndex = currentUv,
+            visibilityMeters = hourlyList.firstOrNull()?.visibilityMeters,
             todayHighC = todayHigh,
             todayLowC = todayLow,
             hourly = hourlyList,
@@ -429,6 +434,19 @@ class WeatherRepository(
             CitySearchResult("city_1850147", "Tokyo", "Tokyo", "Japan", 35.6895, 139.6917),
             CitySearchResult("city_5128581", "New York", "New York", "United States", 40.7143, -74.0060),
             CitySearchResult("city_1880252", "Singapore", "Central Singapore", "Singapore", 1.2897, 103.8501),
+        )
+
+        val BANGLADESH_CITIES = listOf(
+            CitySearchResult("city_1185241", "Dhaka", "Dhaka", "Bangladesh", 23.7104, 90.4074),
+            CitySearchResult("city_1205733", "Chattogram", "Chattogram", "Bangladesh", 22.3384, 91.8317),
+            CitySearchResult("city_1336138", "Khulna", "Khulna", "Bangladesh", 22.8206, 89.5500),
+            CitySearchResult("city_1185129", "Rajshahi", "Rajshahi", "Bangladesh", 24.3745, 88.6042),
+            CitySearchResult("city_1186311", "Sylhet", "Sylhet", "Bangladesh", 24.8949, 91.8687),
+            CitySearchResult("city_1337170", "Barishal", "Barishal", "Bangladesh", 22.7010, 90.3535),
+            CitySearchResult("city_1185895", "Rangpur", "Rangpur", "Bangladesh", 25.7439, 89.2752),
+            CitySearchResult("city_1185246", "Mymensingh", "Mymensingh", "Bangladesh", 24.7471, 90.4203),
+            CitySearchResult("city_1204973", "Cox's Bazar", "Chattogram", "Bangladesh", 21.4272, 92.0058),
+            CitySearchResult("city_1336132", "Cumilla", "Chattogram", "Bangladesh", 23.4607, 91.1809),
         )
     }
 }

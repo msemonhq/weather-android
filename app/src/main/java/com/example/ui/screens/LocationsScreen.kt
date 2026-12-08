@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,7 +33,11 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.repository.WeatherRepository
 import com.example.domain.model.CitySearchResult
 import com.example.domain.model.SavedLocation
 import com.example.domain.model.WeatherCategory
@@ -60,6 +67,7 @@ import com.example.ui.components.WeatherArtIcon
 import com.example.ui.theme.skyPaletteFor
 import com.example.ui.viewmodel.WeatherUiState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LocationsScreen(
     uiState: WeatherUiState,
@@ -69,6 +77,7 @@ fun LocationsScreen(
     onSelectSavedLocation: (SavedLocation) -> Unit,
     onDeleteSavedLocation: (String) -> Unit,
     onUseCurrentLocation: () -> Unit,
+    onRetrySearch: () -> Unit = {},
 ) {
     val palette = skyPaletteFor(
         category = uiState.activeSnapshot?.condition?.category ?: WeatherCategory.CLEAR,
@@ -188,7 +197,28 @@ fun LocationsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (uiState.searchQuery.trim().length >= 2) {
-                            if (uiState.searchResults.isEmpty() && !uiState.isSearching) {
+                            if (uiState.searchError != null && !uiState.isSearching) {
+                                item {
+                                    GlassWeatherCard(palette = palette) {
+                                        Text(
+                                            text = uiState.searchError,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = palette.onSkyPrimary,
+                                        )
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Button(
+                                            onClick = onRetrySearch,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color.White,
+                                                contentColor = Color(0xFF0E4DA4),
+                                            ),
+                                            modifier = Modifier.testTag("search_retry_button"),
+                                        ) {
+                                            Text("Retry search")
+                                        }
+                                    }
+                                }
+                            } else if (uiState.searchResults.isEmpty() && !uiState.isSearching) {
                                 item {
                                     GlassWeatherCard(palette = palette) {
                                         Text(
@@ -278,6 +308,58 @@ fun LocationsScreen(
                                         }
                                     }
                                 }
+                            }
+
+                            item {
+                                GlassWeatherCard(palette = palette) {
+                                    Text(
+                                        text = "Bangladesh Cities",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = palette.onSkyPrimary,
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        WeatherRepository.BANGLADESH_CITIES.forEach { city ->
+                                            FilterChip(
+                                                selected = uiState.activeSnapshot?.location?.id == city.id,
+                                                onClick = { onSelectSearchResult(city) },
+                                                label = {
+                                                    Text(
+                                                        text = city.name,
+                                                        color = if (uiState.activeSnapshot?.location?.id == city.id) {
+                                                            Color(0xFF0E4DA4)
+                                                        } else {
+                                                            palette.onSkyPrimary
+                                                        },
+                                                    )
+                                                },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    containerColor = palette.chipContainer,
+                                                    selectedContainerColor = Color.White,
+                                                    selectedLabelColor = Color(0xFF0E4DA4),
+                                                ),
+                                                border = FilterChipDefaults.filterChipBorder(
+                                                    enabled = true,
+                                                    selected = uiState.activeSnapshot?.location?.id == city.id,
+                                                    borderColor = palette.cardBorder,
+                                                ),
+                                                modifier = Modifier.testTag("bd_city_${city.name.lowercase()}"),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            item {
+                                Text(
+                                    text = "Saved Places",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = palette.onSkyPrimary,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
                             }
 
                             if (uiState.savedLocations.isEmpty()) {

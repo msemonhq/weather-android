@@ -6,6 +6,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -35,6 +37,10 @@ class MainActivity : ComponentActivity() {
                 val navController = rememberNavController()
                 val viewModel: WeatherViewModel = viewModel()
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                    viewModel.refreshIfStale()
+                }
 
                 NavHost(
                     navController = navController,
@@ -75,6 +81,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onDeleteSavedLocation = viewModel::deleteSavedLocation,
                             onUseCurrentLocation = viewModel::detectCurrentLocation,
+                            onRetrySearch = viewModel::retrySearch,
                         )
                     }
 

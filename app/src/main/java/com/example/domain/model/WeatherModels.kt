@@ -78,6 +78,7 @@ data class HourlyForecast(
     val uvIndex: Double,
     val isDay: Boolean,
     val isNow: Boolean = false,
+    val visibilityMeters: Double? = null,
 )
 
 data class DailyForecast(
@@ -131,6 +132,7 @@ data class WeatherSnapshot(
     val windDirectionDeg: Int,
     val windGustsKmh: Double,
     val currentUvIndex: Double,
+    val visibilityMeters: Double? = null,
     val todayHighC: Double,
     val todayLowC: Double,
     val hourly: List<HourlyForecast>,
@@ -139,6 +141,13 @@ data class WeatherSnapshot(
     val advice: DailyAdvice,
     val isCached: Boolean = false,
     val lastUpdatedMillis: Long = System.currentTimeMillis(),
+)
+
+data class RainOutlook(
+    val summary: String,
+    val maxProbabilityPercent: Int,
+    val expectedMm: Double,
+    val wetHourCount: Int,
 )
 
 object WeatherFormatters {
@@ -316,6 +325,64 @@ object WeatherFormatters {
         usAqi <= 200 -> "Unhealthy" to "Reduce intense outdoor activities today."
         usAqi <= 300 -> "Very Unhealthy" to "Avoid outdoor exertion; keep windows shut."
         else -> "Hazardous" to "Stay indoors and use air filtration if available."
+    }
+
+    /** Next-12-hours rain summary from real hourly probability/amount data. */
+    fun rainOutlook(hourly: List<HourlyForecast>): RainOutlook {
+        val window = hourly.take(12)
+        if (window.isEmpty()) {
+            return RainOutlook("No hourly rain data available.", 0, 0.0, 0)
+        }
+        val maxProb = window.maxOf { it.precipitationProbability }
+        val expectedMm = window.sumOf { it.precipitationMm }
+        val wet = window.filter { it.precipitationProbability >= 50 || it.precipitationMm >= 0.4 }
+        val summary = when {
+            wet.isEmpty() && maxProb < 20 ->
+                "Dry for the next 12 hours. Rain chance stays below 20%."
+            wet.isEmpty() ->
+                "Mostly dry next 12 hours, with up to $maxProb% rain chance."
+            wet.first().isNow ->
+                "Rain likely now, easing later. Up to $maxProb% chance, about " +
+                    String.format(java.util.Locale.US, "%.1f", expectedMm) + " mm expected."
+            else ->
+                "Rain likely from ${wet.first().hourLabel}. Up to $maxProb% chance, about " +
+                    String.format(java.util.Locale.US, "%.1f", expectedMm) + " mm expected."
+        }
+        return RainOutlook(summary, maxProb, expectedMm, wet.size)
+    }
+
+    fun formatVisibility(meters: Double?): String {
+        if (meters == null) return "--"
+        return if (meters >= 1000.0) {
+            String.format(java.util.Locale.US, "%.1f km", meters / 1000.0)
+        } else {
+            "${meters.roundToInt()} m"
+        }
+    }
+
+    fun visibilityLabel(meters: Double?): String = when {
+        meters == null -> "Unavailable"
+        meters < 1000.0 -> "Very poor"
+        meters < 4000.0 -> "Poor"
+        meters < 10000.0 -> "Moderate"
+        else -> "Clear"
+    }
+
+    fun shareSummary(snapshot: WeatherSnapshot, units: UserUnits): String {
+        val place = listOf(snapshot.location.name, snapshot.location.country)
+            .filter { it.isNotBlank() }.joinToString(", ")
+        val rain = rainOutlook(snapshot.hourly)
+        return buildString {
+            appendLine("$place: ${formatTemp(snapshot.tempC, units.temperature, withUnit = true)}, ${snapshot.condition.title}")
+            appendLine(
+                "Feels ${formatTemp(snapshot.apparentTempC, units.temperature)} · " +
+                    "H ${formatTemp(snapshot.todayHighC, units.temperature)} / L ${formatTemp(snapshot.todayLowC, units.temperature)}"
+            )
+            appendLine("Humidity ${snapshot.humidityPercent}% · Wind ${formatWind(snapshot.windSpeedKmh, units.wind)} ${windCompassDirection(snapshot.windDirectionDeg)}")
+            snapshot.airQuality?.let { appendLine("Air quality: US AQI ${it.usAqi} (${it.categoryLabel})") }
+            append(rain.summary)
+            append("\n— via Skyline")
+        }
     }
 
     fun formatRelativeTime(timestampMillis: Long): String {
