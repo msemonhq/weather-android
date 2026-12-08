@@ -1,0 +1,6 @@
+{
+  "name": "Skyline",
+  "description": "Atmospheric weather forecast app with live GPS conditions, 24-hour temperature curves, 7-day forecasts, air quality index, solar arc, and saved cities.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
