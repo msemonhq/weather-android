@@ -1,11 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -44,16 +39,10 @@ fun AtmosphericBackground(
     val bottomColor by animateColorAsState(palette.bottomColor, tween(700), label = "bottomColor")
     val glowColor by animateColorAsState(palette.accentGlow, tween(700), label = "glowColor")
 
-    val infiniteTransition = rememberInfiniteTransition(label = "skyAnimation")
-    val phase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 12000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "skyPhase",
-    )
+    // Static phase: an infinite full-screen animation forced a redraw every
+    // frame and hurt scrolling/battery on modest hardware (OPPO A53). The sky
+    // still cross-fades colours on condition change via animateColorAsState.
+    val phase = 0.35f
 
     val particles = remember {
         List(38) { idx ->

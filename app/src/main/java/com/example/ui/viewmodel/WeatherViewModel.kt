@@ -37,6 +37,7 @@ data class WeatherUiState(
     val isRefreshing: Boolean = false,
     val isDetectingGps: Boolean = false,
     val errorMessage: String? = null,
+    val searchError: String? = null,
 )
 
 class WeatherViewModel(application: Application) : AndroidViewModel(application) {
@@ -52,6 +53,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
 
     private var searchJob: Job? = null
+    private var loadJob: Job? = null
 
     init {
         observePreferences()
@@ -86,8 +88,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             }
 
             if (targetId != null) {
-                loadLocationWeather(targetId)
-                _uiState.update { it.copy(isLoadingInitial = false) }
+                launchLoad(targetId)
             } else if (hasCoarseLocationPermission()) {
                 _uiState.update { it.copy(isLoadingInitial = false) }
                 detectCurrentLocation()
@@ -111,7 +112,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             val result = repository.resolveAndSaveCurrentLocation()
             result.onSuccess { loc ->
                 prefs.setSelectedLocationId(loc.id)
-                loadLocationWeather(loc.id)
+                launchLoad(loc.id)
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(errorMessage = err.message ?: "Could not detect current location.")
@@ -125,8 +126,20 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         val activeId = _uiState.value.activeSnapshot?.location?.id
             ?: _uiState.value.savedLocations.firstOrNull()?.id
             ?: return
-        viewModelScope.launch {
-            loadLocationWeather(activeId)
+        launchLoad(activeId)
+    }
+
+    private fun launchLoad(locationId: String) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { loadLocationWeather(locationId) }
+    }
+
+    /** Called when the app returns to the foreground; refreshes only if stale. */
+    fun refreshIfStale(maxAgeMillis: Long = 30 * 60 * 1000L) {
+        val snapshot = _uiState.value.activeSnapshot ?: return
+        if (_uiState.value.isRefreshing) return
+        if (System.currentTimeMillis() - snapshot.lastUpdatedMillis >= maxAgeMillis) {
+            launchLoad(snapshot.location.id)
         }
     }
 
@@ -142,6 +155,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 it.copy(
                     activeSnapshot = snapshot,
                     isRefreshing = false,
+                    isLoadingInitial = false,
                     errorMessage = null,
                 )
             }
@@ -149,6 +163,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update {
                 it.copy(
                     isRefreshing = false,
+                    isLoadingInitial = false,
                     errorMessage = err.localizedMessage ?: "Unable to fetch forecast. Check internet connection.",
                 )
             }
@@ -156,7 +171,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onSearchQueryChanged(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
+        _uiState.update { it.copy(searchQuery = query, searchError = null) }
         searchJob?.cancel()
         if (query.trim().length < 2) {
             _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
@@ -166,12 +181,25 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(isSearching = true) }
             delay(320)
             val result = repository.searchCities(query)
+            // Ignore responses for a query the user has already moved past.
+            if (_uiState.value.searchQuery != query) return@launch
             result.onSuccess { results ->
-                _uiState.update { it.copy(searchResults = results, isSearching = false) }
+                _uiState.update { it.copy(searchResults = results, isSearching = false, searchError = null) }
             }.onFailure {
-                _uiState.update { it.copy(isSearching = false, errorMessage = "City search failed. Try again.") }
+                _uiState.update {
+                    it.copy(
+                        isSearching = false,
+                        searchResults = emptyList(),
+                        searchError = "City search failed. Check your connection and try again.",
+                    )
+                }
             }
         }
+    }
+
+    fun retrySearch() {
+        val query = _uiState.value.searchQuery
+        if (query.trim().length >= 2) onSearchQueryChanged(query)
     }
 
     fun selectCityFromSearch(city: CitySearchResult, onDone: () -> Unit = {}) {
@@ -180,7 +208,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             prefs.setSelectedLocationId(saved.id)
             _uiState.update { it.copy(searchQuery = "", searchResults = emptyList()) }
             onDone()
-            loadLocationWeather(saved.id)
+            launchLoad(saved.id)
         }
     }
 
@@ -188,7 +216,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             prefs.setSelectedLocationId(location.id)
             onDone()
-            loadLocationWeather(location.id)
+            launchLoad(location.id)
         }
     }
 
@@ -200,8 +228,9 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 val next = remaining.firstOrNull()
                 if (next != null) {
                     prefs.setSelectedLocationId(next.id)
-                    loadLocationWeather(next.id)
+                    launchLoad(next.id)
                 } else {
+                    prefs.clearSelectedLocationId()
                     _uiState.update { it.copy(activeSnapshot = null) }
                 }
             }

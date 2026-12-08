@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -82,6 +85,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -133,6 +137,7 @@ fun WeatherHomeScreen(
         isDay = snapshot?.isDay ?: true,
     )
 
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(uiState.errorMessage) {
         val msg = uiState.errorMessage
@@ -179,6 +184,19 @@ fun WeatherHomeScreen(
                     onLocationClick = onOpenLocations,
                     onRefreshClick = onRefresh,
                     onSettingsClick = onOpenSettings,
+                    onShareClick = if (snapshot != null) {
+                        {
+                            val shareText = WeatherFormatters.shareSummary(snapshot, uiState.units)
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Weather in ${snapshot.location.name}")
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "Share weather"))
+                        }
+                    } else {
+                        null
+                    },
                 )
 
                 when {
@@ -239,6 +257,7 @@ private fun WeatherTopBar(
     onLocationClick: () -> Unit,
     onRefreshClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onShareClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -304,15 +323,17 @@ private fun WeatherTopBar(
                     )
                 }
             }
-            IconButton(
-                onClick = onLocationClick,
-                modifier = Modifier.testTag("search_city_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.cd_search_city),
-                    tint = palette.onSkyPrimary,
-                )
+            if (onShareClick != null) {
+                IconButton(
+                    onClick = onShareClick,
+                    modifier = Modifier.testTag("share_weather_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = stringResource(R.string.cd_share_weather),
+                        tint = palette.onSkyPrimary,
+                    )
+                }
             }
             IconButton(
                 onClick = onSettingsClick,
@@ -554,7 +575,14 @@ private fun WeatherContentList(
             }
         }
 
-        // 7-Day Forecast
+        // Rain outlook, next 12 hours
+        if (snapshot.hourly.isNotEmpty()) {
+            item {
+                RainOutlookCard(snapshot = snapshot, palette = palette)
+            }
+        }
+
+        // 14-Day Forecast
         if (snapshot.daily.isNotEmpty()) {
             item {
                 DailyForecastSection(
@@ -593,6 +621,7 @@ private fun WeatherContentList(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HeroWeatherSection(
     snapshot: WeatherSnapshot,
@@ -648,9 +677,9 @@ private fun HeroWeatherSection(
         )
         Spacer(modifier = Modifier.height(12.dp))
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             HeroStatPill(
                 text = "H: ${WeatherFormatters.formatTemp(snapshot.todayHighC, units.temperature)}  L: ${WeatherFormatters.formatTemp(snapshot.todayLowC, units.temperature)}",
@@ -863,6 +892,7 @@ private fun DailyForecastSection(
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),
                 ) {
+                  Column {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -878,6 +908,15 @@ private fun DailyForecastSection(
                             palette,
                         )
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Precipitation: " +
+                            String.format(java.util.Locale.US, "%.1f", day.precipitationSumMm) +
+                            " mm · ${day.precipitationProbabilityMax}% chance",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.onSkySecondary,
+                    )
+                  }
                 }
             }
             if (index < daily.lastIndex) {
@@ -948,23 +987,31 @@ private fun AirQualityCard(
             color = palette.onSkySecondary,
         )
         Spacer(modifier = Modifier.height(10.dp))
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(50))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(AqiGood, AqiModerate, AqiSensitive, AqiUnhealthy, AqiVeryUnhealthy)
-                    )
-                )
+                .height(16.dp),
         ) {
-            val fraction = (aqi.usAqi / 300f).coerceIn(0.02f, 0.98f)
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxSize(),
-                color = Color.Transparent,
-                trackColor = Color.Transparent,
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(AqiGood, AqiModerate, AqiSensitive, AqiUnhealthy, AqiVeryUnhealthy)
+                        )
+                    ),
+            )
+            val fraction = (aqi.usAqi / 500f).coerceIn(0.01f, 0.99f)
+            Box(
+                modifier = Modifier
+                    .padding(start = (maxWidth * fraction - 7.dp).coerceAtLeast(0.dp))
+                    .size(14.dp)
+                    .align(Alignment.CenterStart)
+                    .clip(CircleShape)
+                    .background(Color.White),
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
@@ -1177,6 +1224,22 @@ private fun HumidityCard(
             style = MaterialTheme.typography.labelSmall,
             color = palette.onSkySecondary,
         )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Outlined.Visibility,
+                contentDescription = null,
+                tint = palette.onSkySecondary,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Visibility ${WeatherFormatters.formatVisibility(snapshot.visibilityMeters)}" +
+                    " · ${WeatherFormatters.visibilityLabel(snapshot.visibilityMeters)}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.onSkySecondary,
+            )
+        }
     }
 }
 
@@ -1264,5 +1327,76 @@ private fun PressureCard(
             style = MaterialTheme.typography.labelSmall,
             color = palette.onSkySecondary,
         )
+    }
+}
+
+@Composable
+private fun RainOutlookCard(
+    snapshot: WeatherSnapshot,
+    palette: SkyPalette,
+) {
+    val outlook = remember(snapshot.hourly) { WeatherFormatters.rainOutlook(snapshot.hourly) }
+    val window = remember(snapshot.hourly) { snapshot.hourly.take(12) }
+    GlassWeatherCard(palette = palette) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.rain_outlook),
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.onSkyPrimary,
+            )
+            Text(
+                text = "Next 12h",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.onSkySecondary,
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = outlook.summary,
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.onSkySecondary,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            window.forEach { hour ->
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    val barFraction = (hour.precipitationProbability / 100f).coerceIn(0.04f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height((44 * barFraction).dp)
+                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                            .background(
+                                if (hour.precipitationProbability >= 50) {
+                                    Color(0xFF38BDF8)
+                                } else {
+                                    Color(0xFF7CC6FE).copy(alpha = 0.45f)
+                                }
+                            ),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = hour.hourLabel.replace(" ", ""),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.onSkySecondary,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
     }
 }

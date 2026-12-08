@@ -15,7 +15,7 @@
     <string name="welcome_title">Live Atmospheric Forecasts</string>
     <string name="welcome_subtitle">Allow location access for instant local conditions on your Oppo A53, or search any city worldwide.</string>
     <string name="hourly_forecast">24-Hour Forecast</string>
-    <string name="daily_forecast">7-Day Forecast</string>
+    <string name="daily_forecast">14-Day Forecast</string>
     <string name="air_quality">Air Quality</string>
     <string name="sun_daylight">Sun &amp; Daylight</string>
     <string name="wind_title">Wind</string>
@@ -23,4 +23,6 @@
     <string name="uv_title">UV Index</string>
     <string name="pressure_title">Pressure</string>
     <string name="offline_cached_notice">Showing cached forecast • Check connection</string>
+    <string name="rain_outlook">Rain Outlook</string>
+    <string name="cd_share_weather">Share weather summary</string>
 </resources>
